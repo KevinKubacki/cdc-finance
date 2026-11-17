@@ -5,7 +5,7 @@ var KEYS=['ent','liv','esp'],SKEYS=['ent','liv','esp','dir'];   /* dir = payé d
 function pad2(n){return n<10?'0'+n:''+n}
 function todayISO(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
 var TODAY=todayISO();
-var VERSION='2.8';
+var VERSION='2.9';
 var DEF_DATE='2026-08-31';
 var S={
   initDate:DEF_DATE,init:{ent:0,liv:0,esp:0},deps:[],sorties:[],exps:[],noauto:[],bk:{ok:'',cls:{},rules:{},keep:[]},sim:{},
@@ -168,7 +168,7 @@ function renderList(){
         s.lines.map(function(l){return '<div class="muted"><span>'+dot(l.c)+C[l.c].n+(l.t?' · '+esc(l.t):'')+(l.r?'<span class="tag">↻ mensuel</span>':'')+(l.b?'<span class="tag bk">⛓ banque</span>':'')+'</span><span>− '+eur(l.m)+'</span></div>'}).join('')+
         '</div><button class="btn sm" onclick="openSortie(\''+s.id+'\')">Modifier</button></div>';
     });
-    items.push({d:m.list[m.list.length-1].date,h:mrow(id,'Salaire · '+mLabel(m.k),'minus','− '+eur(m.total),!!S.open[id],det)});
+    items.push({d:m.k+'-1',h:mrow(id,'Salaire · '+mLabel(m.k),'minus','− '+eur(m.total),!!S.open[id],det)});
   });
   byMonth(HV.d?S.deps:[]).forEach(function(m){
     var id='d:'+m.k,det=cnt(m.n,'dépôt','dépôts');
@@ -176,7 +176,7 @@ function renderList(){
       det+='<div class="srt"><div class="l"><div><b>'+fd(d.date)+'</b><span class="amt plus">+ '+eur(d.m)+'</span></div>'+
         '<div class="muted"><span>'+dot(d.c)+(d.t?esc(d.t):C[d.c].n)+(d.b?'<span class="tag bk">⛓</span>':'')+'</span></div></div><button class="btn sm" onclick="openDep(\''+d.c+'\',\''+d.id+'\')">'+(d.b?'Voir':'Modifier')+'</button></div>';
     });
-    items.push({d:m.list[m.list.length-1].date,h:mrow(id,'Dépôts · '+mLabel(m.k),'plus','+ '+eur(m.total),!!S.open[id],det)});
+    items.push({d:m.k+'-2',h:mrow(id,'Dépôts · '+mLabel(m.k),'plus','+ '+eur(m.total),!!S.open[id],det)});
   });
   byMonth(HV.x?S.exps:[]).forEach(function(m){
     var id='x:'+m.k,det=cnt(m.n,'dépense','dépenses');
@@ -186,14 +186,15 @@ function renderList(){
         x.lines.map(function(l){return '<div class="muted"><span>'+dot(l.c)+C[l.c].n+'</span><span>− '+eur(l.m)+'</span></div>'}).join('')+
         '</div><button class="btn sm" onclick="openExp(\''+x.id+'\')">Modifier</button></div>';
     });
-    items.push({d:m.list[m.list.length-1].date,h:mrow(id,'Dépenses · '+mLabel(m.k),'minus','− '+eur(m.total),!!S.open[id],det)});
+    items.push({d:m.k+'-3',h:mrow(id,'Dépenses · '+mLabel(m.k),'minus','− '+eur(m.total),!!S.open[id],det)});
   });
   if(HV.s){
     var nx=recNext();
     if(nx){var tt=0;nx.lines.forEach(function(l){tt+=l.m});
       items.push({d:'9999',h:'<div class="mv next"><div class="mrow" style="cursor:default"><div class="l"><b>Prévu le '+fd(nx.date)+'</b><small>↻ salaire récurrent, ajouté automatiquement</small></div><b class="amt minus">− '+eur(tt)+'</b></div></div>'});}
   }
-  items.sort(function(a,b){return a.d<b.d?1:-1});
+  /* par mois (le plus récent en haut), puis Salaire, Dépôts, Dépenses dans le mois */
+  items.sort(function(a,b){var ma=a.d.slice(0,7),mb=b.d.slice(0,7);if(ma!==mb)return ma<mb?1:-1;return a.d<b.d?-1:1});
   var empty=!S.deps.length&&!S.sorties.length&&!S.exps.length;
   var msg=empty?'<div class="card welcome"><b>Bienvenue dans CdC Finance</b><p class="note">Commencez par saisir vos soldes de départ (compte entreprise, Livret A, espèces au '+fd(S.initDate)+'), puis ajoutez vos salaires, dépôts et dépenses.</p><button class="btn pri" onclick="S.setupOpen=true;go(\'set\')">Saisir les soldes de départ</button></div>':(items.length?'':'<p class="note" style="text-align:center;padding:14px 0">Rien à afficher : cochez au moins un type.</p>');
   $('scroll').innerHTML=(empty?'':hvBar())+msg+items.map(function(i){return i.h}).join('')+'<p class="note" style="text-align:center;margin-top:6px">Début : soldes saisis au '+fd(S.initDate)+'</p>';
@@ -548,9 +549,9 @@ function go(v,pop){
     }catch(e){}
   }
   S.view=v;
-  ['home','syn','sim','set','rap'].forEach(function(x){$('v-'+x).hidden=(x!==v);var t=$('t-'+x);if(!t)return;if(x===v)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
+  ['home','syn','sim','set','rap','paie'].forEach(function(x){$('v-'+x).hidden=(x!==v);var t=$('t-'+x);if(!t)return;if(x===v)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
   $('b-back').hidden=(v==='home');$('hb').hidden=(v!=='home');
-  if(v==='syn')renderSyn();if(v==='set')renderSet();if(v==='rap')renderRap();if(v==='sim')renderSim();
+  if(v==='syn')renderSyn();if(v==='set')renderSet();if(v==='rap')renderRap();if(v==='sim')renderSim();if(v==='paie')renderPaie();
 }
 window.addEventListener('popstate',function(e){
   if(!$('modal').hidden){M=null;BACK=null;ACC=null;$('modal').hidden=true}
@@ -715,7 +716,7 @@ function delD(){
   hist('suppression d\'un dépôt');
   S.deps=S.deps.filter(function(x){return x.id!==M.id});closeM();refresh();
 }
-function refresh(){renderFixed();renderList();if(S.view==='syn')renderSyn();if(S.view==='rap')renderRap();if(S.view==='sim')renderSim()}
+function refresh(){renderFixed();renderList();if(S.view==='syn')renderSyn();if(S.view==='rap')renderRap();if(S.view==='sim')renderSim();if(S.view==='paie')renderPaie()}
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('modal').hidden)closeM()});
 window.addEventListener('resize',function(){if(S.view==='syn')renderSynBody()});
 
@@ -1097,7 +1098,7 @@ function bankReturn(){
    Calculs sur les 12 derniers mois complets : les mois suivis par l'appli + l'historique saisi dans l'onglet « Historique » du Sheet. */
 var MGR=null;                      /* CdC Manager (V2.7) : {ok,months:[{m,tot,decl,dd,box,mai,n}],pb,pm,taux,at,err} lu par le script */
 var HIST=[];                       /* [{m:'AAAA-MM',dep,urs}] : avant l'appli (CdC Manager + Urssaf réelle), lu dans le Sheet */
-var SIMDEF={sa:'',urs:'mois',tamp:'',prix:'150',sej:'18',pb:'',pm:'',cab:'25558',cam:'6688',nsej:'215',chg:'250'};
+var SIMDEF={sa:'',urs:'mois',tamp:'',prix:'150',sej:'18',pb:'',pm:'',cab:'25558',cam:'6688',nsej:'215',chg:'250',jour:'26',mat:'200',salc:'',salent:'1'};
 var SU={sv:'sal',sim:'act',free:'',mode:'vise',tgt:'',split:'tout',hb:'0',hm:'0',reg:false,base:false,guide:false,det:false,info:false};
 function SP(k){var v=S.sim&&S.sim[k];return (v==null||v==='')?SIMDEF[k]:v}
 function MOIS(k){return new Date(+k.slice(0,4),+k.slice(5,7)-1,1).toLocaleDateString('fr-FR',{month:'short'})}
@@ -1134,7 +1135,7 @@ function simMonths(){
   function g(k){return A[k]||(A[k]={dep:0,urs:0,chg:0,sal:0})}
   S.deps.forEach(function(d){if(!d.tr&&d.date>S.initDate)g(d.date.slice(0,7)).dep+=d.m});
   S.exps.forEach(function(x){if(x.tr||x.date<=S.initDate)return;var m=g(x.date.slice(0,7));if(/URSSAF/i.test(x.label))m.urs+=sumL(x);else m.chg+=sumL(x)});
-  S.sorties.forEach(function(s){var t=0;s.lines.forEach(function(l){if(l.c!=='dir')t+=l.m});g(spm(s)).sal+=t});
+  S.sorties.forEach(function(s){var t=0;s.lines.forEach(function(l){t+=l.m});g(spm(s)).sal+=t});   /* total du salaire : compte entreprise + Livret + espèces + reçu directement */
   var appChg=[],SM=[];
   Object.keys(A).forEach(function(k){if(A[k].sal>0&&k>appFrom&&k<=mAdd(cur,1))SM.push(k)});SM.sort();
   var sal=[];if(SM.length){var k0=SM[0],k1=SM[SM.length-1];if(mAdd(k1,-11)>k0)k0=mAdd(k1,-11);for(var q=k0;q<=k1;q=mAdd(q,1))sal.push(A[q]?A[q].sal:0)}
@@ -1186,6 +1187,110 @@ function ursDue(){
   var v=0;for(var k=from;k<=cur;k=mAdd(k,1))v+=mgrMonth(k).dd*MGR.taux;
   return {v:v,from:from,last:last,trim:trim};
 }
+/* ====================== Cycle de paie (V2.9) ======================
+   Salaire versé le 26 (réglable) pour le mois suivant. Le jour de la paie, le compte entreprise doit contenir :
+   salaire choisi + enveloppe Urssaf (Urssaf des séjours arrivés et pas encore prélevée) + prélèvements jusqu'à la paie suivante + matelas.
+   Avant : prévu au jour de paie = solde + entrées attendues (déclaré des séjours qui arrivent d'ici là × taux appris) − prélèvements d'ici là. */
+function dPay(k){var j=Math.min(28,Math.max(1,+SP('jour')||26));return k+'-'+('0'+j).slice(-2)}
+function dayKeys(a,b){var o=0;(MGR&&MGR.days||[]).forEach(function(e){if(e.d>a&&e.d<=b)o+=e.decl});return o}
+/* Urssaf due à une date : déclaré des séjours arrivés jusqu'à cette date, depuis la période couverte par le dernier prélèvement */
+function envAt(iso){
+  var U=ursDue();if(!U)return null;
+  var cur=TODAY.slice(0,7),end=iso.slice(0,7),v=0,hasDays=!!(MGR.days&&MGR.days.length);
+  for(var k=U.from;k<=end;k=mAdd(k,1)){
+    if(k<cur)v+=mgrMonth(k).decl;                       /* mois finis : tout est arrivé */
+    else if(!hasDays)v+=k===cur?mgrMonth(k).dd:0;
+    else v+=dayKeys(k+'-00',k+'-31'>iso?iso:k+'-31');
+  }
+  return {v:v*MGR.taux,from:U.from,trim:U.trim};
+}
+/* taux appris : part du CA déclaré vraiment arrivée sur le compte entreprise (3 derniers mois complets suivis) */
+function rateLearn(){
+  var cur=TODAY.slice(0,7),from=mAdd(S.initDate.slice(0,7),1),ms=[];
+  for(var k=mAdd(cur,-3);k<cur;k=mAdd(k,1))if(k>=from)ms.push(k);
+  var dep=0,dec=0;
+  ms.forEach(function(k){dec+=mgrMonth(k).decl;S.deps.forEach(function(d){if(d.c==='ent'&&!d.tr&&d.date.slice(0,7)===k)dep+=d.m})});
+  if(!ms.length||dec<=0)return {r:0.85,def:true,n:0};
+  return {r:Math.min(1,dep/dec),n:ms.length,dep:dep,dec:dec,from:ms[0],to:ms[ms.length-1]};
+}
+/* prélèvements fixes repérés (compte entreprise, hors Urssaf) : libellé, montant, jour habituel */
+function prlvList(){
+  var lim=addD(TODAY,-45),G={};
+  S.exps.forEach(function(x){if(x.date<lim||!isPrlv(x))return;var m=0;x.lines.forEach(function(l){if(l.c==='ent')m+=l.m});if(!m)return;
+    var key=(x.label||'').toUpperCase().replace(/PRLV|SEPA|PR[EÉ]L[EÈ]VEMENT|[^A-Z ]/g,' ').replace(/\s+/g,' ').trim().split(' ').slice(0,3).join(' ')||'PRELEVEMENT';
+    if(!G[key]||x.date>G[key].date)G[key]={key:key,label:x.label,m:m,date:x.date,day:+x.date.slice(8,10)}});
+  return Object.keys(G).map(function(k){return G[k]}).sort(function(a,b){return a.day-b.day});
+}
+function prlvBetween(a,b,L){var t=0,items=[];(L||prlvList()).forEach(function(p){for(var k=a.slice(0,7);k<=b.slice(0,7);k=mAdd(k,1)){var d=k+'-'+('0'+Math.min(28,p.day)).slice(-2);if(d>a&&d<=b){t+=p.m;items.push({p:p,d:d})}}});return {v:t,items:items}}
+function cycle(){
+  if(!mgrOk())return null;
+  var cur=TODAY.slice(0,7),b=simBase(),B=bal(),mat=+SP('mat')||0,salEnt=SP('salent')!=='0';
+  var paidPm=mAdd(cur,1),paid=S.sorties.some(function(x){return spm(x)===paidPm});
+  var R=rateLearn(),L=prlvList();
+  if(!paid){
+    var P=dPay(cur),sal=+(S.sim&&S.sim.salc)||Math.round(b.act||0),late=P<TODAY,env=envAt(P>TODAY?P:TODAY);
+    var pr2=prlvBetween(P>TODAY?P:TODAY,dPay(mAdd(cur,1)),L),pr1=prlvBetween(TODAY,P,L);
+    var decl=late?0:dayKeys(TODAY,P),inflow=decl*R.r;
+    var need=(salEnt?sal:0)+env.v+pr2.v+mat,have=B.ent+inflow-pr1.v;
+    return {st:'avant',P:P,late:late,pm:paidPm,sal:sal,salEnt:salEnt,env:env,pr1:pr1,pr2:pr2,decl:decl,inflow:inflow,R:R,mat:mat,need:need,have:have,gap:have-need,ent:B.ent,days:Math.round((Date.parse(P)-Date.parse(TODAY))/864e5)};
+  }
+  var N=dPay(mAdd(cur,1)),envN=envAt(TODAY),pr=prlvBetween(TODAY,N,L),keep=envN.v+pr.v+mat;
+  return {st:'apres',N:N,pm:paidPm,env:envN,pr2:pr,R:R,mat:mat,keep:keep,ent:B.ent,gap:B.ent-keep,salPaid:S.sorties.filter(function(x){return spm(x)===paidPm}).reduce(function(t,x){return t+sumL(x)},0)};
+}
+function dLong(iso){return new Date(iso+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long'})}
+function cyBand(c){
+  var ok=c.gap>=0,t,sub;
+  if(c.st==='avant'){
+    t='Paie du '+dLong(c.P)+(c.late?' (à saisir)':'')+' : '+eur(c.sal)+(c.salEnt?'':' hors compte')+' · '+(ok?'surplus '+eur(c.gap):'il manquera '+eur(-c.gap));
+    sub='Il faudra '+eur(c.need)+' sur le compte ('+(c.salEnt?'salaire + ':'')+'Urssaf '+eur(c.env.v)+' + prélèvements + matelas). Prévu : '+eur(c.have)+'.';
+  }else{
+    t='Salaire de '+MOIS(c.pm).replace('.','')+' versé · '+(ok?'surplus '+eur(c.gap):'il manque '+eur(-c.gap));
+    sub='À garder jusqu\'au '+dLong(c.N)+' : '+eur(c.keep)+' (Urssaf '+eur(c.env.v)+' + prélèvements + matelas). Sur le compte : '+eur(c.ent)+'.';
+  }
+  return '<button class="sband cyb '+(ok?'ok':'warn')+'" onclick="go(\'paie\')"><span class="ic">'+(ok?'€':'!')+'</span><div><b>'+t+'</b><small>'+sub+'</small></div><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>';
+}
+function setPaie(k,v){setSim(k,v);renderPaie()}
+function stepSal(d){var c=cycle();if(!c)return;setPaie('salc',String(Math.max(0,Math.round(((+(S.sim&&S.sim.salc)||c.sal||0)+d)/50)*50)))}
+function renderPaie(){
+  var el=$('v-paie');if(!el)return;
+  var c=cycle();
+  if(!c){el.innerHTML='<div class="card"><p class="note">Le cycle de paie a besoin de CdC Manager (script 2.5 ou plus récent) : '+(MGR&&MGR.err?esc(MGR.err):'données pas encore reçues')+'</p></div>';return}
+  var h='',E='<span class="est">estimé</span>';
+  function kv(l,v,sm){return '<span>'+l+'</span><b class="num">'+v+'</b>'+(sm?'<small>'+sm+'</small>':'')}
+  var prTxt=function(p){return p.items.length?p.items.map(function(i){return esc(i.p.label)+' '+eur(i.p.m)+' le '+fd(i.d).slice(0,5)}).join(' · '):'aucun prélèvement repéré'};
+  var envTxt='21,97 % du déclaré des chiens arrivés depuis le 1er '+MOIS(c.env.from).replace('.','')+(c.env.trim?' (prélevée à la fin du trimestre)':' (prélevée le mois suivant)');
+  if(c.st==='avant'){
+    var ok=c.gap>=0;
+    h+='<div class="card set"><div class="row2" style="justify-content:space-between"><b class="h">Paie du '+dLong(c.P)+'</b><span class="note">'+(c.late?'date passée : saisir le salaire':'dans '+c.days+' jour'+(c.days>1?'s':''))+'</span></div>'+
+      '<span class="note">Salaire de '+mLabel(c.pm).toLowerCase()+' à verser</span>'+
+      '<div class="cystep"><button class="btn" onclick="stepSal(-50)" aria-label="Moins 50 €">−</button><input id="cy-sal" inputmode="numeric" value="'+c.sal+'" onchange="setPaie(\'salc\',this.value)" aria-label="Salaire du cycle"><button class="btn" onclick="stepSal(50)" aria-label="Plus 50 €">+</button><span class="note">€</span></div>'+
+      '<label class="ck"><input type="checkbox"'+(c.salEnt?' checked':'')+' onchange="setPaie(\'salent\',this.checked?\'1\':\'0\')"><span class="bx"></span>Le salaire part du compte entreprise</label>'+
+      '<div class="cyres '+(ok?'ok':'warn')+'"><b>'+(ok?'Surplus prévu : '+eur(c.gap):'Il manquera '+eur(-c.gap)+' le '+fd(c.P).slice(0,5))+'</b><span class="note">'+(ok?'Le salaire passe. Le surplus : le garder en marge (il compte au cycle suivant) ou le mettre sur le Livret A.':'Déposer d\'ici là chèques ou espèces en attente, ou verser '+eur(Math.max(0,Math.floor((c.sal+c.gap)/50)*50))+' et compléter plus tard.')+'</span></div></div>';
+    h+='<div class="card set"><b class="h">Il faudra le '+fd(c.P).slice(0,5)+'</b><div class="kv">'+
+      (c.salEnt?kv('Salaire de '+MOIS(c.pm).replace('.',''),eur(c.sal)):'')+
+      kv('Enveloppe Urssaf',eur(c.env.v),envTxt+', y compris ceux qui arrivent d\'ici le '+fd(c.P).slice(0,5))+
+      kv('Prélèvements jusqu\'au '+fd(dPay(mAdd(c.P.slice(0,7),1))).slice(0,5),eur(c.pr2.v),prTxt(c.pr2))+
+      kv('Matelas',eur(c.mat))+'<span class="tot">Total</span><b class="tot num">'+eur(c.need)+'</b></div></div>';
+    h+='<div class="card set"><b class="h">Il y aura le '+fd(c.P).slice(0,5)+'</b><div class="kv">'+
+      kv('Sur le compte aujourd\'hui',eur(c.ent))+
+      kv('Séjours arrivant d\'ici là','+ '+eur(c.inflow),eur(c.decl)+' déclarés dans CdC Manager × '+Math.round(c.R.r*100)+' % qui arrivent vraiment sur le compte')+
+      kv('Prélèvements d\'ici là','− '+eur(c.pr1.v),c.pr1.items.length?prTxt(c.pr1):'')+
+      '<span class="tot">Total prévu</span><b class="tot num">'+eur(c.have)+'</b></div></div>';
+  }else{
+    var ok2=c.gap>=0;
+    h+='<div class="card set"><b class="h">Salaire de '+mLabel(c.pm).toLowerCase()+' versé</b><span class="note">'+eur(c.salPaid)+' au total. Prochaine paie le '+dLong(c.N)+'.</span>'+
+      '<div class="cyres '+(ok2?'ok':'warn')+'"><b>'+(ok2?eur(c.gap)+' de surplus sur le compte':'Il manque '+eur(-c.gap))+'</b><span class="note">'+(ok2?'Tout est couvert jusqu\'au '+dLong(c.N)+'. Le surplus reste sur le compte (compté au prochain cycle) ou va sur le Livret A.':'L\'enveloppe Urssaf et les prélèvements ne sont plus couverts : à remettre sur le compte avant la prochaine échéance.')+'</span></div></div>';
+    h+='<div class="card set"><b class="h">À garder jusqu\'au '+fd(c.N).slice(0,5)+'</b><div class="kv">'+
+      kv('Enveloppe Urssaf',eur(c.env.v),envTxt+'. Elle grossit avec chaque chien qui arrive, et l\'argent du séjour arrive avec.')+
+      kv('Prélèvements jusqu\'au '+fd(c.N).slice(0,5),eur(c.pr2.v),prTxt(c.pr2))+kv('Matelas',eur(c.mat))+
+      '<span class="tot">À garder</span><b class="tot num">'+eur(c.keep)+'</b>'+kv('Sur le compte',eur(c.ent))+'</div></div>';
+  }
+  h+='<div class="card set info2"><b>Ce que l\'appli a appris</b><p class="note">'+(c.R.def?'Pas encore de mois complet suivi : les entrées attendues sont comptées à 85 % du déclaré.':'De '+MOIS(c.R.from).replace('.','')+' à '+MOIS(c.R.to).replace('.','')+', <b>'+Math.round(c.R.r*100)+' %</b> du CA déclaré ('+eur(c.R.dec)+') est vraiment arrivé sur le compte entreprise ('+eur(c.R.dep)+'). Le reste : espèces déclarées gardées à la maison, clients qui paient en retard. Ce taux se recalcule chaque mois.')+'</p></div>';
+  h+='<div class="card set"><b>Réglages</b><div class="row"><label for="cy-jour">Jour de paie</label><input type="text" inputmode="numeric" id="cy-jour" value="'+(+SP('jour')||26)+'" onchange="setPaie(\'jour\',this.value)"></div>'+
+    '<div class="row"><label for="cy-mat">Matelas (€)</label><input type="text" inputmode="numeric" id="cy-mat" value="'+(+SP('mat')||0)+'" onchange="setPaie(\'mat\',this.value)"></div>'+
+    '<p class="note">Le matelas couvre ce que l\'appli ne voit pas : Urssaf des espèces déclarées gardées à la maison, retards de paiement. À ajuster à l\'usage.</p></div>';
+  el.innerHTML=h;
+}
 function periode(s){var a=s.rows[s.ws],z=s.rows[s.wi];return s.ws===s.wi?z.m:'de '+a.m+' à '+z.m}
 /* prix moyen d'un séjour et séjours par mois : CdC Manager (12 mois) sinon réglages par défaut */
 function sejDef(b){var M=b&&b.M;if(M&&M.mgr&&M.nsej){var p=M.sejAvg,t=simSum(M.rows.map(function(r){return r.dep}));return {prix:Math.round(p),sej:Math.round(t/p/(M.n||12)),mgr:true}}return {prix:+SIMDEF.prix,sej:+SIMDEF.sej}}
@@ -1208,6 +1313,8 @@ function simAlert(){
   var pill={ok:'<span class="spill ok"><i></i>Tampon OK</span>',warn:'<button class="spill warn" onclick="go(\'sim\')"><i></i>Sous le tampon</button>',bad:'<button class="spill bad" onclick="go(\'sim\')"><i></i>Trésorerie basse</button>'}[st];
   if(st==='warn')band+=simBand('warn','!','Trésorerie sous le tampon',eur(tot)+' sur les 3 comptes, pour un tampon de '+eur(t.tamp)+'. Le prochain salaire passe, mais une période creuse ne serait plus couverte.');
   if(st==='bad')band+=simBand('bad','!!','Moins d\'un mois de salaire en caisse',eur(tot)+' sur les 3 comptes : moins que le salaire actuel ('+eur(b.act)+'). Mieux vaut réduire ou décaler le prochain versement.');
+  var cy=mgrOk()?cycle():null;
+  if(cy){band+=cyBand(cy);return {pill:pill,band:band}}
   var move=Math.floor((B.ent-t.bfr)/100)*100;
   if(move>=100&&st!=='bad')band+=simBand('ok','€','Vous pouvez mettre '+eur(move)+' sur le Livret A','Le Compte entreprise garde '+eur(t.bfr)+' : '+(t.due?'l\'Urssaf déjà due ('+eur(t.due.v)+', séjours arrivés depuis le 1er '+MOIS(t.due.from)+') + les prélèvements du mois + une marge.':'Urssaf '+(SP('urs')==='trim'?'du trimestre':'du mois')+' + charges.'));
   return {pill:pill,band:band};

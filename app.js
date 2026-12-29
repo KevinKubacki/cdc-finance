@@ -5,7 +5,7 @@ var KEYS=['ent','liv','esp'],SKEYS=['ent','liv','esp','dir'];   /* dir = payé d
 function pad2(n){return n<10?'0'+n:''+n}
 function todayISO(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
 var TODAY=todayISO();
-var VERSION='2.9';
+var VERSION='3.00';
 var DEF_DATE='2026-08-31';
 var S={
   initDate:DEF_DATE,init:{ent:0,liv:0,esp:0},deps:[],sorties:[],exps:[],noauto:[],bk:{ok:'',cls:{},rules:{},keep:[]},sim:{},
@@ -132,6 +132,7 @@ function autoRec(){
 
 function renderFixed(){
   var b=bal(),t=0;KEYS.forEach(function(k){t+=b[k]});
+  var XS=bankOn()?bkExtras():[];XS.forEach(function(a){if(a.bal!=null)t+=a.bal});
   var SA=simAlert();
   var h='<div class="card"><div class="head"><div><div class="lbl">Trésorerie totale</div><div class="total">'+eur(t)+'</div>'+SA.pill+'</div>'+
     bankPill()+'</div>';
@@ -141,6 +142,11 @@ function renderFixed(){
     h+='<div class="acc"><button class="accb" onclick="openAcct(\''+k+'\')" aria-label="Voir les mouvements : '+C[k].n+'">'+dot(k)+'<div class="nm">'+C[k].n+sub+'</div>'+
       '<span class="amt'+(b[k]<0?' neg':'')+'">'+eur(b[k])+'</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>'+
       (bk?'':'<button class="btn pri sm" onclick="openDep(\''+k+'\')" aria-label="Ajouter un dépôt sur '+C[k].n+'">+ Dépôt</button>')+'</div>';
+    if(bk)bkOlds().forEach(function(a){h+='<div class="accold">'+dot('ent')+'<span>dont ancien compte •••• '+esc(a.iban4)+(a.until?' (avant le '+fd(a.until)+')':'')+'</span><b class="num">'+(a.bal!=null?eur(a.bal):'—')+'</b></div>'});
+    if(k==='ent')XS.forEach(function(a){
+      h+='<div class="acc"><button class="accb" onclick="openExtra(\''+esc(a.k)+'\')" aria-label="Voir les mouvements : '+esc(a.name)+'"><i class="dot" style="background:var(--c-ext)"></i><div class="nm">'+esc(a.name)+'<small>⛓ Relié à la banque · •••• '+esc(a.iban4)+'</small></div>'+
+        '<span class="amt'+(a.bal<0?' neg':'')+'">'+(a.bal!=null?eur(a.bal):'—')+'</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>';
+    });
   });
   h+='</div>'+bankBanner()+SA.band+'<div class="bgrid"><button class="btn pri big" onclick="openSortie()">Saisir un salaire</button><button class="btn dep big" onclick="openExp()">Dépense ponctuelle</button></div><div class="sec">Derniers mouvements</div>';
   $('fixed').innerHTML=h;
@@ -549,9 +555,9 @@ function go(v,pop){
     }catch(e){}
   }
   S.view=v;
-  ['home','syn','sim','set','rap','paie'].forEach(function(x){$('v-'+x).hidden=(x!==v);var t=$('t-'+x);if(!t)return;if(x===v)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
+  ['home','syn','sim','set','rap','paie','cpt'].forEach(function(x){$('v-'+x).hidden=(x!==v);var t=$('t-'+x);if(!t)return;if(x===v)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
   $('b-back').hidden=(v==='home');$('hb').hidden=(v!=='home');
-  if(v==='syn')renderSyn();if(v==='set')renderSet();if(v==='rap')renderRap();if(v==='sim')renderSim();if(v==='paie')renderPaie();
+  if(v==='syn')renderSyn();if(v==='set')renderSet();if(v==='rap')renderRap();if(v==='sim')renderSim();if(v==='paie')renderPaie();if(v==='cpt')renderCpt();
 }
 window.addEventListener('popstate',function(e){
   if(!$('modal').hidden){M=null;BACK=null;ACC=null;$('modal').hidden=true}
@@ -587,6 +593,16 @@ function openAcct(k,f){
     '<button class="ico" onclick="closeAcct()" aria-label="Fermer" title="Fermer" style="margin:0"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
     '<div class="frow">'+tg('all','Tout')+tg('in','Entrées')+tg('out','Sorties')+'<span class="sp"></span>'+((k==='ent'&&bankOn())?'':'<button class="btn pri sm" onclick="accDep(\''+k+'\')">+ Dépôt</button>')+'</div>'+
     '<p class="cnt" style="margin:0">'+vis.length+' mouvement'+(vis.length>1?'s':'')+' · touchez une ligne pour la modifier</p>'+
+    '<div class="alist">'+(rows||'<p class="note" style="padding:12px 0">Aucun mouvement.</p>')+'</div>';
+  $('modal').hidden=false;
+}
+function openExtra(k){
+  var a=bkAcc(k);if(!a)return;ACC=null;M=null;
+  var PP=bkPairs(),L=(BK.lines||[]).filter(function(l){return l.a===k&&l.date>S.initDate}).slice().sort(function(x,y){return x.date<y.date?1:-1});
+  var rows=L.map(function(l){var pr=PP[l.id];return '<div class="arow"><div class="al"><b>'+esc(l.label)+'</b><small>'+fd(l.date)+(pr?' · virement interne':'')+'</small></div><div class="ar"><span class="amt '+(l.amt>0?'plus':'minus')+'">'+(l.amt>0?'+ ':'− ')+eur2(Math.abs(l.amt))+'</span></div></div>'}).join('');
+  $('sheet').innerHTML='<div class="ahead"><div><div class="lbl"><i class="dot" style="background:var(--c-ext)"></i>'+esc(a.name)+' · •••• '+esc(a.iban4)+'</div><div class="total" style="font-size:26px">'+(a.bal!=null?eur(a.bal):'—')+'</div></div>'+
+    '<button class="ico" onclick="closeAcct()" aria-label="Fermer" title="Fermer" style="margin:0"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
+    '<p class="cnt" style="margin:0">Solde de la banque'+(a.balDate?' au '+fd(a.balDate):'')+' · mouvements lus à la banque, en lecture seule</p>'+
     '<div class="alist">'+(rows||'<p class="note" style="padding:12px 0">Aucun mouvement.</p>')+'</div>';
   $('modal').hidden=false;
 }
@@ -740,9 +756,43 @@ function errTxt(e){return e==='limite'?'Limite de lectures de la banque atteinte
 function findBy(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null}
 function entSum(x){var t=0;x.lines.forEach(function(l){if(l.c==='ent')t+=l.m});return t}
 
+/* ====================== Plusieurs comptes bancaires (V3.00) ======================
+   BK.accts : comptes suivis {k, name, iban4, role: main|old|extra, since, closed, bal, balDate}.
+   main + old = le « Compte entreprise » ; extra = compte affiché à part (solde de la banque, pas de saisie).
+   Virement entre deux comptes suivis (même montant, sens opposé, à 3 jours près) = interne : ni dépense ni dépôt. */
+function bkAccts(){return BK&&BK.accts||[]}
+function bkAcc(k){var o=null;bkAccts().forEach(function(a){if(a.k===k)o=a});return o}
+function bkIsEnt(k){var a=bkAcc(k);return !a||a.role==='main'||a.role==='old'}
+function bkExtras(){return bkAccts().filter(function(a){return a.role==='extra'&&!a.closed})}
+function bkOlds(){return bkAccts().filter(function(a){return a.role==='old'&&!a.closed})}
+function bkName(a){return a?(a.role==='extra'?a.name:'compte '+(a.role==='main'?'':'ancien ')+'•••• '+a.iban4).trim():'compte'}
+var BKP={key:'',map:{}};
+function bkPairs(){
+  var all=(BK&&BK.lines||[]),key=all.length+'|'+(all.length?all[all.length-1].id:'')+'|'+bkAccts().map(function(a){return a.k+a.role}).join()+'|'+S.initDate;
+  if(BKP.key===key)return BKP.map;
+  var map={},L=all.filter(function(l){return l.date>S.initDate&&l.a}).slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:1)});
+  if(bkAccts().length>1)L.forEach(function(l){
+    if(map[l.id])return;var best=null;
+    L.forEach(function(m){if(m===l||map[m.id]||m.a===l.a||!sameM(m.amt,-l.amt))return;var d=Math.abs(dDiff(m.date,l.date));if(d<=3&&(!best||d<best.d))best={m:m,d:d}});
+    if(!best)return;
+    var m=best.m,el=bkIsEnt(l.a),em=bkIsEnt(m.a);
+    if(el&&em){map[l.id]={k:'in',o:m};map[m.id]={k:'in',o:l}}
+    else if(el){map[l.id]={k:'ext',o:m};map[m.id]={k:'xs',o:l}}
+    else if(em){map[m.id]={k:'ext',o:l};map[l.id]={k:'xs',o:m}}
+    else{map[l.id]={k:'xs',o:m};map[m.id]={k:'xs',o:l}}
+  });
+  BKP={key:key,map:map};return map;
+}
+/* lignes de la banque qui concernent le Compte entreprise (principal + ancien), virements internes exclus */
 function bkLines(){
-  return (BK&&BK.lines||[]).filter(function(l){return l.date>S.initDate}).slice()
+  var P=bkPairs();
+  return (BK&&BK.lines||[]).filter(function(l){return l.date>S.initDate&&bkIsEnt(l.a||'a0')&&!(P[l.id]&&P[l.id].k==='in')}).slice()
     .sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:1)});
+}
+function bkEntBal(){
+  if(!bkAccts().length)return BK&&BK.bal!=null?{bal:BK.bal,date:BK.balDate}:null;
+  var t=0,d='',ok=false;bkAccts().forEach(function(a){if((a.role==='main'||a.role==='old')&&a.bal!=null){t+=a.bal;ok=true;if(a.role==='main')d=a.balDate}});
+  return ok?{bal:r2(t),date:d||BK.balDate}:null;
 }
 function bkLinked(){
   var o={};
@@ -751,6 +801,7 @@ function bkLinked(){
   return o;
 }
 function bkClass(L){
+  var pp=bkPairs()[L.id];if(pp&&pp.k==='ext')return 'ext';
   var c=S.bk.cls[L.id];if(c)return c;
   if(L.amt>0)return 'dep';
   var n=nrmL(L.label);
@@ -769,6 +820,7 @@ function bankPlan(){
     if(used[L.id])return;
     var c=bkClass(L),a=Math.abs(L.amt),cand=[],m;
     if(c==='ask'){P.ask.push(L);return}
+    if(c==='ext'){P.make.push({L:L,t:'e'});return}
     if(c==='sal'){
       S.sorties.forEach(function(s){s.lines.forEach(function(l,i){var k='s'+s.id+':'+i,d=Math.abs(dDiff(s.date,L.date));
         if(l.c==='ent'&&!l.b&&!tk[k]&&d<=5&&sameM(l.m,a))cand.push({k:k,s:s,i:i,dd:d})})});
@@ -829,6 +881,12 @@ function makeOne(x){
   var L=x.L,a=Math.abs(L.amt),id='b'+L.id;
   if(x.t==='x'){if(findBy(S.exps,id))return 0;S.exps.push({id:id,date:L.date,label:L.label,lines:[{c:'ent',m:a}],b:L.id});return 1}
   if(x.t==='d'){if(findBy(S.deps,id))return 0;S.deps.push({id:id,date:L.date,c:'ent',m:a,b:L.id,t:L.label});return 1}
+  if(x.t==='e'){
+    var o=bkAcc((bkPairs()[L.id]||{}).o?bkPairs()[L.id].o.a:''),nm=o?o.name+' •••• '+o.iban4:'autre compte';
+    if(L.amt<0){var e0=findBy(S.exps,id);if(e0){if(e0.tr)return 0;e0.tr='ext';e0.label='Virement → '+nm;return 1}S.exps.push({id:id,date:L.date,label:'Virement → '+nm,lines:[{c:'ent',m:a}],b:L.id,tr:'ext'});return 1}
+    var d0=findBy(S.deps,id);if(d0){if(d0.tr)return 0;d0.tr='ext';d0.t='Virement depuis '+nm;return 1}
+    S.deps.push({id:id,date:L.date,c:'ent',m:a,b:L.id,t:'Virement depuis '+nm,tr:'ext'});return 1;
+  }
   if(x.t==='l'){
     if(findBy(S.exps,id))return 0;
     S.exps.push({id:id,date:L.date,label:'Transfert → Livret A',lines:[{c:'ent',m:a}],b:L.id,tr:'liv'});
@@ -843,7 +901,15 @@ function makeSal(L){var id='b'+L.id;if(findBy(S.sorties,id))return 0;S.sorties.p
 /* une fois le rapprochement validé : tout ce qui est sûr s'applique tout seul (ids déterministes → pas de doublon entre appareils) */
 function bankApply(){
   if(!S.bk.ok||!BK)return 0;
-  var P=bankPlan(),n=0;
+  var P=bankPlan(),n=0,PP=bkPairs();
+  /* virements internes : on retire ce que l'appli avait créé avant de connaître l'autre compte */
+  Object.keys(PP).forEach(function(lid){
+    var pr=PP[lid],id='b'+lid;
+    if(pr.k==='in'){
+      [S.exps,S.deps,S.sorties].forEach(function(arr){for(var i=arr.length-1;i>=0;i--)if(arr[i].id===id){arr.splice(i,1);n++}});
+    }else if(pr.k==='ext'){var e=findBy(S.exps,id)||findBy(S.deps,id);if(e&&!e.tr)n+=makeOne({L:(BK.lines.filter(function(l){return l.id===lid})[0]),t:'e'})}
+    else if(pr.k==='in'||pr.k==='xs'){}
+  });
   P.link.forEach(function(x){n+=linkOne(x)});
   P.make.forEach(function(x){n+=makeOne(x)});
   P.salNew.forEach(function(L){n+=makeSal(L)});
@@ -856,10 +922,10 @@ function bankAfter(quiet){
 }
 function bankTodo(P){P=P||bankPlan();return P.ask.length+P.check.length+(S.bk.ok?0:P.salNew.length)}
 function bankOpening(){
-  if(!BK||BK.bal==null)return null;
-  var lim=BK.balDate||'9999-12-31',inn=0,out=0;
+  var E=BK&&bkEntBal();if(!E)return null;
+  var lim=E.date||'9999-12-31',inn=0,out=0;
   bkLines().forEach(function(L){if(L.date<=lim){if(L.amt>0)inn+=L.amt;else out+=L.amt}});
-  return {bal:BK.bal,date:BK.balDate,inn:r2(inn),out:r2(out),open:r2(BK.bal-inn-out)};
+  return {bal:E.bal,date:E.date,inn:r2(inn),out:r2(out),open:r2(E.bal-inn-out)};
 }
 function entAt(d){
   var b=S.init.ent;
@@ -868,7 +934,7 @@ function entAt(d){
   S.exps.forEach(function(x){if(x.date<=d)x.lines.forEach(function(l){if(l.c==='ent')b-=l.m})});
   return r2(b);
 }
-function bankGap(){if(!bankOn()||!S.bk.ok||BK.bal==null)return 0;return r2(entAt(BK.balDate||TODAY)-BK.bal)}
+function bankGap(){var E=bankOn()&&S.bk.ok?bkEntBal():null;if(!E)return 0;return r2(entAt(E.date||TODAY)-E.bal)}
 
 /* ---------- Accueil ---------- */
 function bankPill(){
@@ -1010,13 +1076,24 @@ function bankCard(){
     '<div class="row2"><button class="btn pri sm" onclick="bankStart()">Relier la banque</button></div>'+(BK.lines&&BK.lines.length?'<p class="note">Les '+BK.lines.length+' opérations déjà lues restent dans l\'appli.</p>':'')+'</div>';
   var days=BK.until?dDiff(BK.until,TODAY):999,soon=days<=15;
   return h+'<span class="sy '+(BK.err?'warn':'ok')+'">'+(BK.err?errTxt(BK.err):'Reliée')+'</span></div>'+
-    '<div class="rrow"><span>Compte</span><span>Crédit Mutuel · '+esc(BK.name)+' •••• '+esc(BK.iban4)+'</span></div>'+
+    (bkAccts().length?bkAcctsHtml():'<div class="rrow"><span>Compte</span><span>Crédit Mutuel · '+esc(BK.name)+' •••• '+esc(BK.iban4)+'</span></div>')+
     '<div class="rrow"><span>Dernière lecture</span><span>'+(BK.last?when(BK.last):'—')+'</span></div>'+
     (BK.bal!=null?'<div class="rrow"><span>Solde à la banque</span><span>'+eur2(BK.bal)+(BK.balDate?' au '+fd(BK.balDate):'')+'</span></div>':'')+
     '<div class="rrow"><span>Accord valable jusqu\'au</span><span class="'+(soon?'neg':'')+'">'+(BK.until?fd(BK.until):'—')+'</span></div>'+
     '<div class="row2"><button class="btn sm" onclick="bankSync(true)">Lire maintenant</button><button class="btn sm" onclick="go(\'rap\')">Rapprochement</button>'+
     '<button class="btn sm'+(soon||BK.err==='expire'?' pri':'')+'" onclick="bankStart()">Renouveler l\'accord</button><button class="btn sm del" id="bk-un" onclick="bankUnlink()">Délier</button></div>'+
-    '<p class="note">Lecture automatique à l\'ouverture de l\'appli, au plus toutes les 2 heures. Entrées = dépôts, sorties = dépenses, virement « Duo Confort » = salaire.</p></div>';
+    (bkAccts().length?'<div class="row2"><button class="btn sm" onclick="openCpt(\'main\')">Changer de compte principal</button><button class="btn sm" onclick="openCpt(\'add\')">Ajouter un compte</button></div>':'')+
+    '<p class="note">Lecture automatique à l\'ouverture de l\'appli, au plus toutes les 2 heures. Entrées = dépôts, sorties = dépenses, virement « Duo Confort » = salaire, virement entre deux comptes suivis = interne.</p></div>';
+}
+function bkAcctsHtml(){
+  var R={main:['principal','ok'],old:['en fermeture','wn'],extra:['affiché à part','ok']};
+  return '<div class="bkaccs">'+bkAccts().map(function(a){
+    var tag=a.closed?['archivé','']:R[a.role]||['',''];
+    var sub=a.role==='main'?'Compte entreprise'+(a.since?' depuis le '+fd(a.since):''):a.role==='old'?(a.closed?'Lu jusqu\'au '+fd(a.closed):'Lu jusqu\'à sa fermeture · compté dans le Compte entreprise'):(a.closed?'Plus lu depuis le '+fd(a.closed):'Ligne à part sur l\'accueil');
+    return '<div class="bka"><div class="nm"><b>'+esc(a.role==='extra'?a.name:'Canins des Champs')+' •••• '+esc(a.iban4)+'</b> <span class="btag '+tag[1]+'">'+tag[0]+'</span>'+
+      '<small>'+sub+(a.bal!=null&&!a.closed?' · '+eur2(a.bal):'')+(a.lost?' · absent de l\'accord : le renouveler':'')+(a.err?' · '+esc(errTxt(a.err)):'')+'</small></div>'+
+      (a.role!=='main'&&!a.closed?'<button class="btn sm" id="arch-'+esc(a.k)+'" onclick="bankArchive(\''+esc(a.k)+'\')">Archiver</button>':'')+'</div>';
+  }).join('')+'</div>';
 }
 
 /* ---------- Échanges avec le script ---------- */
@@ -1064,7 +1141,50 @@ function bankUnlink(){
   bkCall('bankUnlink',[CODE]).then(function(r){if(r.bank)setBank(r.bank);toast(r.ok?'Banque déliée':bankMsg(r));SY.need=true})
     .catch(function(e){if(e!=='auth')toast('Pas de réseau ou script injoignable')});
 }
-function setBank(b){BK=b;persist();bankAfter();refresh();if(S.view==='set')renderSet()}
+function setBank(b){BK=b;BKP.key='';persist();bankAfter();refresh();if(S.view==='set')renderSet();if(S.view==='cpt')renderCpt()}
+function bankArchive(k){
+  var b=$('arch-'+k),a=bkAcc(k);
+  if(b&&!b.dataset.c){b.dataset.c='1';b.textContent=a&&a.bal?'Confirmer (reste '+eur2(a.bal)+')':'Confirmer';return}
+  bkCall('bankArchive',[CODE,k]).then(function(r){if(r.bank)setBank(r.bank);toast(r.ok?'Compte archivé : son historique reste':bankMsg(r));SY.need=true})
+    .catch(function(e){if(e!=='auth')toast('Pas de réseau ou script injoignable')});
+}
+/* ---------- Écran « Changer de compte principal » / « Ajouter un compte » ---------- */
+var CP={mode:'main',list:null,busy:false,pick:'',date:'',old:'keep',name:'',err:''};
+function openCpt(mode){CP={mode:mode,list:null,busy:true,pick:'',date:TODAY,old:'keep',name:'',err:''};go('cpt');
+  bkCall('bankAccts',[CODE]).then(function(r){CP.busy=false;if(r.bank)BK=r.bank;if(!r.ok){CP.err=bankMsg(r)}else CP.list=r.list;renderCpt()})
+    .catch(function(e){CP.busy=false;CP.err=e==='auth'?'':'Pas de réseau ou script injoignable';renderCpt()});
+}
+function cpSet(k,v){CP[k]=v;renderCpt()}
+function renderCpt(){
+  var el=$('v-cpt');if(!el)return;
+  var main=CP.mode==='main',h='<div class="card set"><b class="h">'+(main?'Changer de compte principal':'Ajouter un compte')+'</b>'+
+    '<p class="note">'+(main?'Le compte choisi devient le « Compte entreprise » à partir de la date indiquée. Les salaires, le Simulateur et le cycle de paie le suivent, sans rien perdre.':'Le compte apparaîtra sur l\'accueil comme une ligne à part, compté dans la trésorerie totale, avec le solde de la banque.')+'</p>';
+  if(CP.busy)return el.innerHTML=h+'<p class="note">Lecture des comptes de l\'accord avec la banque…</p></div>';
+  if(CP.err)return el.innerHTML=h+'<p class="note neg">'+esc(CP.err)+'</p></div>';
+  var L=(CP.list||[]).filter(function(a){return main?a.role!=='main':(a.role===''||a.role==='closed')});
+  h+='<span class="st">1 · '+(main?'Nouveau compte':'Compte à afficher')+'</span><div class="cpl">'+
+    (L.length?L.map(function(a){return '<button class="opt" aria-pressed="'+(CP.pick===a.uid)+'" onclick="cpSet(\'pick\',\''+esc(a.uid)+'\')"><span class="nm"><b>'+esc(a.name)+' •••• '+esc(a.iban4)+'</b><small>'+(a.role==='old'?'ancien compte principal':a.role==='extra'?'affiché à part':a.role==='closed'?'archivé':'Crédit Mutuel')+'</small></span><span class="num">'+(a.bal!=null?eur2(a.bal):'')+'</span></button>'}).join(''):'<p class="note">Aucun autre compte dans l\'accord actuel.</p>')+'</div>'+
+    '<p class="note">Le compte n\'est pas dans la liste ? Renouvelez l\'accord avec la banque et cochez-le au Crédit Mutuel.</p><div class="row2"><button class="btn sm" onclick="bankStart()">Renouveler l\'accord</button></div>';
+  if(main){
+    var cur=bkAccts().filter(function(a){return a.role==='main'})[0];
+    h+='<span class="st">2 · Date de bascule</span><input type="date" id="cp-date" value="'+esc(CP.date)+'" onchange="CP.date=this.value" aria-label="Date de bascule">'+
+      '<span class="st">3 · L\'ancien compte'+(cur?' (•••• '+esc(cur.iban4)+(cur.bal!=null?', '+eur2(cur.bal):'')+')':'')+'</span>'+
+      '<div class="cpl"><button class="opt" aria-pressed="'+(CP.old==='keep')+'" onclick="cpSet(\'old\',\'keep\')"><span class="nm"><b>Le lire jusqu\'à sa fermeture</b><small>Ses derniers mouvements restent comptés dans le Compte entreprise ; archivé tout seul quand la banque le ferme</small></span></button>'+
+      '<button class="opt" aria-pressed="'+(CP.old==='arch')+'" onclick="cpSet(\'old\',\'arch\')"><span class="nm"><b>L\'archiver maintenant</b><small>Plus lu ; son historique reste</small></span></button></div>';
+  }else h+='<span class="st">2 · Nom affiché</span><input type="text" id="cp-name" maxlength="40" value="'+esc(CP.name)+'" placeholder="Épargne pro, compte travaux…" oninput="CP.name=this.value" aria-label="Nom du compte">';
+  var p=(CP.list||[]).filter(function(a){return a.uid===CP.pick})[0];
+  if(p)h+='<div class="cyres ok"><b>Ce qui va se passer</b><span class="note">'+(main?'Compte entreprise = •••• '+esc(p.iban4)+' à partir du '+fd(CP.date||TODAY)+'. Ancien compte : '+(CP.old==='keep'?'lu jusqu\'à sa fermeture.':'archivé.')+' Les virements entre les deux comptes sont internes : ni dépense, ni dépôt.':'Nouvelle ligne « '+esc(CP.name||p.name)+' » sur l\'accueil. Ses virements avec le Compte entreprise sont des transferts, hors dépenses et dépôts.')+'</span></div>';
+  h+='<div class="acts"><button class="btn" onclick="go(\'set\')">Annuler</button><button class="btn pri" '+(p?'':'disabled ')+'onclick="cpGo()">Valider</button></div></div>';
+  el.innerHTML=h;
+}
+function cpGo(){
+  if(!CP.pick||CP.busy)return;CP.busy=true;toast('Enregistrement…');
+  var fn=CP.mode==='main'?'bankSetMain':'bankAdd',args=CP.mode==='main'?[CODE,CP.pick,CP.date||TODAY,CP.old]:[CODE,CP.pick,CP.name];
+  bkCall(fn,args).then(function(r){CP.busy=false;if(r.bank)setBank(r.bank);
+    if(!r.ok){toast(bankMsg(r));return}
+    toast(CP.mode==='main'?'Nouveau compte principal ✓':'Compte ajouté ✓');SY.wait=0;SY.need=true;go('home');
+  }).catch(function(e){CP.busy=false;if(e!=='auth')toast('Pas de réseau ou script injoignable')});
+}
 function afterPull(){
   bankAfter(false);
   if(BANK_AFTER){var v=BANK_AFTER;BANK_AFTER=null;if(v==='rap'&&S.bk.ok&&!bankTodo())v='home';go(v)}
